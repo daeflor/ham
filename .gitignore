@@ -2,8 +2,9 @@
 node_modules/
 
 # Environment files
-.env.*
+.env
 !.env.example
+.env.*
 config/config.local.json
 config/firebase-config.js
 
