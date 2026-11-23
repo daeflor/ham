@@ -556,7 +556,7 @@ p {
 .comparisonFilters {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-    gap: 16px;
+    gap: 8px 16px;
     max-height: min(260px, 30dvh);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -565,21 +565,6 @@ p {
     border: 1px solid var(--surface-border);
     border-radius: var(--radius-lg);
     background: var(--surface-muted);
-}
-
-.comparisonFilterGroup {
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.comparisonFilterGroup legend {
-    margin-bottom: 6px;
-    padding: 0;
-    color: var(--text);
-    font-size: 0.8rem;
-    font-weight: 700;
 }
 
 .comparisonOption {

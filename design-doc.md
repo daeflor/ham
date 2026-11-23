@@ -25,6 +25,7 @@ Tracklist view:
 
 Comparison view: 
     - Probably not a separate page
+    - All comparison filters share one expandable panel, arranged in as many columns as the available width allows, without separate filter groups.
     - An "ignore capitalization" checkbox
     - An "ignore question marks (?)" checkbox, disabled by default, removes all "?" characters when comparing titles, artists, and albums
     - An "ignore periods (.)" checkbox, disabled by default, removes all "." characters when comparing titles, artists, and albums
