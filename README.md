@@ -2,6 +2,23 @@
 
 Local Apple Music playlist browser.
 
+## Startup diagnostics
+
+The landing status identifies each startup step: Firebase sign-in, developer-token
+retrieval, MusicKit configuration, Apple Music authorization, Apple Music playlist
+loading, Firestore tracklist loading, and view preparation.
+
+If startup fails, the status shows the failed step and available error details.
+Access-denied errors include guidance for the service involved.
+The browser console logs an `InitializationError` with its `step` and original
+`cause` for diagnosis. The connect button becomes available again for retrying.
+
+Run the startup regression tests using Node's experimental module mocking:
+
+```sh
+node --experimental-test-module-mocks --test tests/initialization.test.js
+```
+
 ## Local config
 
 This app intentionally does not keep the MusicKit developer token in tracked source.

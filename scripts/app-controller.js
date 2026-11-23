@@ -6,6 +6,7 @@ import {
     signOutFromFirebase
 } from './firebase-api.js';
 import { createLibrary } from './library.js';
+import { runInitializationStep } from './initialization.js';
 import { initializeNavigationGuard } from './navigation-guard.js';
 import { compareTracklists } from './tracklist-comparison.js';
 
@@ -52,20 +53,13 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
         };
     }
 
-    async function ensureMusicKitConfigured() {
-        if (musicKitInstance) {
-            return musicKitInstance;
-        }
-
-        const config = await loadAppConfig();
-
-        await MusicKit.configure({
-            developerToken: config.developerToken,
-            app: config.app,
-        });
-
-        musicKitInstance = MusicKit.getInstance();
-        return musicKitInstance;
+    function runInitStep(label, action, accessDeniedHint) {
+        return runInitializationStep(
+            label,
+            action,
+            shellView.setLandingStatus,
+            accessDeniedHint
+        );
     }
 
     async function handleInitializeApp() {
@@ -75,32 +69,54 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
 
         isInitializing = true;
         shellView.setLandingLoadingState(true);
-        shellView.setLandingStatus('Signing into Google Firebase…');
-
         try {
-            await ensureFirebaseSignedIn();
+            await runInitStep('Signing into Google Firebase', ensureFirebaseSignedIn);
 
-            shellView.setLandingStatus('Configuring MusicKit…');
-            const musicKit = await ensureMusicKitConfigured();
-
-            shellView.setLandingStatus('Requesting access to your Apple Music account…');
-            if (!musicKit.isAuthorized) {
-                await musicKit.authorize();
+            if (!musicKitInstance) {
+                const config = await runInitStep(
+                    'Fetching an Apple Music developer token',
+                    loadAppConfig,
+                    'Check that your Google account is permitted to use this app, then retry.'
+                );
+                musicKitInstance = await runInitStep('Configuring MusicKit', async () => {
+                    await MusicKit.configure({
+                        developerToken: config.developerToken,
+                        app: config.app,
+                    });
+                    return MusicKit.getInstance();
+                }, 'Check the Apple Music developer-token configuration, then retry.');
             }
+            const musicKit = musicKitInstance;
 
-            shellView.setLandingStatus('Loading your library…');
+            await runInitStep('Authorizing your Apple Music account', async () => {
+                if (!musicKit.isAuthorized) {
+                    await musicKit.authorize();
+                }
+            }, 'Check Apple Music account authorization and your subscription, then retry.');
+
             library = createLibrary(musicKit);
-            await library.initialize();
-            playlistsView.renderPlaylists(library.getPlaylists(), handlePlaylistSelected);
-            playlistsView.setPlaylistCount(library.getPlaylistTransferCounts());
+            await runInitStep(
+                'Loading your Apple Music playlists',
+                library.loadPlaylists,
+                'Check that this app has permission to read your Apple Music playlists, then retry.'
+            );
+            await runInitStep(
+                'Loading stored tracklists from Firestore',
+                library.loadStoredTracklists,
+                'Check that your Google account has permission to read the stored tracklists, then retry.'
+            );
+            await runInitStep('Preparing the playlist view', () => {
+                playlistsView.renderPlaylists(library.getPlaylists(), handlePlaylistSelected);
+                playlistsView.setPlaylistCount(library.getPlaylistTransferCounts());
+                watchFirebaseSessionChanges();
+            });
 
             shellView.setLandingStatus('');
             shellView.hideLandingShell();
             shellView.showAppShell();
-            watchFirebaseSessionChanges();
         } catch (error) {
-            console.error('Failed to start MusicKit flow', error);
-            const message = error instanceof Error ? error.message : 'Unable to connect to Apple Music. Please try again.';
+            console.error('App initialization failed', error);
+            const message = error instanceof Error ? error.message : 'Unable to initialize the app. Please try again.';
             shellView.setLandingStatus(message);
         } finally {
             isInitializing = false;

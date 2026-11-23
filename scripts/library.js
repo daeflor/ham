@@ -11,7 +11,7 @@ export function createLibrary(musicKit) {
     const storedAppleMusicTracksByPlaylistId = new Map();
     const storedYoutubeMusicTracksByPlaylistId = new Map();
 
-    async function initialize() {
+    async function loadPlaylists() {
         // Fetch the user's Apple Music playlists and store them in the playlistsById map with the
         // playlist name, Apple Music ID, and default transferred status
         const appleMusicPlaylists = await fetchLibraryPlaylists(musicKit);
@@ -23,6 +23,9 @@ export function createLibrary(musicKit) {
             });
         }
 
+    }
+
+    async function loadStoredTracklists() {
         // For each playlist in the Apple Music library, load the corresponding tracklist data in
         // Firestore and cache the Apple Music and YouTube Music tracks in their respective maps
         await Promise.all(getPlaylists().map(loadStoredTracklist));
@@ -121,7 +124,8 @@ export function createLibrary(musicKit) {
     }
 
     return {
-        initialize,
+        loadPlaylists,
+        loadStoredTracklists,
         getPlaylists,
         getPlaylist,
         getPlaylistTransferCounts,
