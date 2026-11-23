@@ -2,10 +2,37 @@ import firebaseConfig from '../config/firebase-config.js';
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const functions = getFunctions(app, 'europe-west6');
+
+const requestDeveloperToken = httpsCallable(
+    functions,
+    'getAppleMusicDeveloperToken'
+);
+
+export async function fetchAppleMusicDeveloperToken() {
+    const { data } = await requestDeveloperToken();
+
+    if (
+        typeof data?.developerToken !== 'string' ||
+        !data.developerToken.trim() ||
+        !Number.isSafeInteger(data?.expiresAt) ||
+        data.expiresAt * 1000 <= Date.now() + 60_000
+    ) {
+        throw new Error(
+            'The token service returned an invalid or nearly expired Apple Music token.'
+        );
+    }
+
+    return {
+        developerToken: data.developerToken.trim(),
+        expiresAt: data.expiresAt,
+    };
+}
 
 export async function signInToFirebase() {
     const provider = new GoogleAuthProvider();

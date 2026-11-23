@@ -1,4 +1,5 @@
 import {
+    fetchAppleMusicDeveloperToken,
     getCurrentFirebaseUser,
     observeFirebaseAuthState,
     signInToFirebase,
@@ -39,23 +40,15 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
     };
 
     async function loadAppConfig() {
-        const response = await fetch('./config/config.local.json', { cache: 'no-store' });
-        if (!response.ok) {
-            throw new Error(`Missing config/config.local.json. Run 'npm run generate-config' to create it.`);
-        }
-
-        const config = await response.json();
-        const developerToken = String(config?.developerToken ?? '').trim();
-        if (!developerToken) {
-            throw new Error('config/config.local.json is missing developerToken.');
-        }
+        const token = await fetchAppleMusicDeveloperToken();
 
         return {
-            developerToken,
+            developerToken: token.developerToken,
+            expiresAt: token.expiresAt,
             app: {
-                name: String(config?.app?.name ?? 'HAM'),
-                build: String(config?.app?.build ?? '0.0.1')
-            }
+                name: 'HAM',
+                build: '0.0.2',
+            },
         };
     }
 
