@@ -2,6 +2,38 @@
 
 Local Apple Music playlist browser.
 
+## Running locally
+
+1. Provide `config/firebase-config.js`, exporting the existing Firebase project's
+   web app configuration as the default export. This file is currently ignored by
+   git; its values are available in the Firebase console under Project settings.
+2. Run `npm start` and open the local address printed by the server.
+3. Sign into Firebase with the permitted Google account, then authorize Apple Music.
+
+The browser requests a developer token from the deployed
+`getAppleMusicDeveloperToken` callable function in `europe-west6`.
+No local Apple private key, environment file, or token-generation command is needed.
+
+## Developer token service
+
+The function in `functions/index.js` signs one-hour tokens server-side. It requires:
+
+- The `APPLE_MUSIC_PRIVATE_KEY` secret in Secret Manager.
+- The `APPLE_MUSIC_KEY_ID` and `APPLE_MUSIC_TEAM_ID` configuration parameters.
+- `ALLOWED_FIREBASE_UID`, identifying the only Firebase user allowed to request tokens.
+
+To install backend dependencies and deploy changes, use Node.js 22 and run:
+
+```sh
+npm ci --prefix functions
+firebase deploy --only functions:getAppleMusicDeveloperToken
+```
+
+Select the same Firebase project used by the browser configuration. The CLI prompts
+for missing configuration parameters during deployment. Keep private-key material
+in Secret Manager, not in source control. Existing deployed functions do not need
+to be redeployed just to run the frontend locally.
+
 ## Startup diagnostics
 
 The landing status identifies each startup step: Firebase sign-in, developer-token
@@ -28,14 +60,3 @@ This also applies to playlist comparisons and transfers that need uncached track
 Already cached tracks remain usable; no automatic reload or background renewal occurs.
 Refresh the page and reconnect to obtain a new token. Expiry is checked before each
 request, including each page of a playlist's tracks.
-
-## Local config
-
-This app intentionally does not keep the MusicKit developer token in tracked source.
-
-1. Create a local `.env` file from `.env.example`.
-2. Fill in your Apple Music key id, team id, and private key.
-3. Run `npm install`.
-4. Run `npm run generate-config`.
-
-That writes `config/config.local.json`, which is ignored by git and loaded by the app at runtime.
