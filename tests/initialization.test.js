@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
 import { InitializationError, runInitializationStep } from '../scripts/initialization.js';
+import { DeveloperTokenExpiredError } from '../scripts/musickit-api.js';
 
 let state;
 
@@ -18,12 +19,12 @@ mock.module('../scripts/firebase-api.js', {
         signInToFirebase: async () => perform('firebase-sign-in', { user: state.user }),
         fetchAppleMusicDeveloperToken: async () => perform('developer-token', {
             developerToken: 'test-token',
-            expiresAt: 1234567890
+            expiresAt: state.expiresAt
         }),
         retrieveTracklistDataFromFirestore: async () => perform('firestore-tracklist', null),
         observeFirebaseAuthState: () => perform('observe', () => { }),
         signOutFromFirebase: async () => { },
-        updateTracklistDataInFirestore: async () => { }
+        updateTracklistDataInFirestore: async () => perform('firestore-update')
     }
 });
 mock.module('../scripts/navigation-guard.js', {
@@ -33,15 +34,19 @@ mock.module('../scripts/navigation-guard.js', {
 });
 
 const { createAppController } = await import('../scripts/app-controller.js');
+const { createLibrary } = await import('../scripts/library.js');
 
 function createHarness(t, { failure, error = new Error('403'), cachedUser = true, authorized = false } = {}) {
     state = {
         failure,
         error,
         cachedUser,
+        expiresAt: Math.floor(Date.now() / 1000) + 3600,
         user: { uid: 'test-user', email: 'test@example.invalid' },
         operations: [],
         statuses: [],
+        trackErrors: [],
+        comparisonErrors: [],
         loading: [],
         appShown: false,
         landingHidden: false
@@ -53,8 +58,9 @@ function createHarness(t, { failure, error = new Error('403'), cachedUser = true
             this.isAuthorized = true;
         },
         api: {
-            async music() {
-                return perform('apple-playlists', {
+            async music(url) {
+                const operation = url.includes('/tracks?') ? 'apple-tracks' : 'apple-playlists';
+                return perform(operation, {
                     data: { data: [{ id: 'playlist-1', attributes: { name: 'Test playlist' } }] }
                 });
             }
@@ -75,35 +81,55 @@ function createHarness(t, { failure, error = new Error('403'), cachedUser = true
     const errorLog = t.mock.method(console, 'error', () => { });
     t.mock.method(console, 'info', () => { });
     let connect;
+    let selectPlaylist;
+    let requestAppleTracks;
+    let requestComparison;
+    let transfer;
 
     const controller = createAppController({
         shellView: {
             onConnect(handler) { connect = handler; },
             onFirebaseSignOut() { },
             setLandingStatus(message) { state.statuses.push(message); },
+            setStatus(message) { state.statuses.push(message); },
             setLandingLoadingState(loading) { state.loading.push(loading); },
             renderFirebaseSignedIn() { },
             showAppShell() { state.appShown = true; },
             hideLandingShell() { state.landingHidden = true; }
         },
         playlistsView: {
-            renderPlaylists(playlists) { state.playlists = perform('render', playlists); },
+            renderPlaylists(playlists, handler) {
+                state.playlists = perform('render', playlists);
+                selectPlaylist = handler;
+            },
             setPlaylistCount(counts) { state.counts = perform('counts', counts); }
         },
         selectedPlaylistView: {
-            onAppleTracksRequested() { },
+            onAppleTracksRequested(handler) { requestAppleTracks = handler; },
             onYoutubeTracksRequested() { },
-            onYoutubeComparisonRequested() { },
-            onTransferRequested() { }
+            onYoutubeComparisonRequested(handler) { requestComparison = handler; },
+            onTransferRequested(handler) { transfer = handler; },
+            clearSelectedAction() { },
+            showSelectedPlaylist() { },
+            clearTracks() { },
+            hideTracks() { },
+            showTracksLoading() { },
+            showYoutubeComparisonSelected() { },
+            setTransferInProgress() { },
+            showTracksError(message) { state.trackErrors.push(message); }
         },
         comparisonView: {
             onComparisonOptionsChanged() { },
             onCollapsedStateChanged() { },
+            clearComparison() { },
+            hideComparison() { },
+            showLoading() { },
+            showError(message) { state.comparisonErrors.push(message); },
             hasCollapsedRows() { return false; }
         }
     });
     controller.start();
-    return { connect, errorLog };
+    return { connect, errorLog, selectPlaylist: playlist => selectPlaylist(playlist), requestAppleTracks, requestComparison, transfer };
 }
 
 test('initialization steps report progress and return the awaited result', async () => {
@@ -217,4 +243,75 @@ test('retry reuses configured and authorized MusicKit after a library-loading fa
     assert.equal(state.statuses.at(-1), '');
     assert.equal(state.appShown, true);
     assert.equal(state.landingHidden, true);
+});
+
+for (const [action, messages] of [
+    ['requestAppleTracks', () => state.trackErrors],
+    ['requestComparison', () => state.comparisonErrors],
+    ['transfer', () => state.statuses]
+]) {
+    test(`${action} explains token expiry without sending an Apple Music request`, async t => {
+        t.mock.timers.enable({ apis: ['Date'], now: 0 });
+        const harness = createHarness(t);
+        await harness.connect();
+        harness.selectPlaylist({ id: 'playlist-1' });
+        state.operations.length = 0;
+        t.mock.timers.setTime(state.expiresAt * 1000);
+
+        await harness[action]();
+
+        assert.match(messages().at(-1), /session has expired\. Refresh the app to reconnect/);
+        assert.deepEqual(state.operations, []);
+        assert.equal(harness.errorLog.mock.calls.length, 1);
+        assert.ok(harness.errorLog.mock.calls[0].arguments[1] instanceof DeveloperTokenExpiredError);
+    });
+}
+
+test('cached tracks remain usable after expiry but uncached tracks require a refresh', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 3_599_999 });
+    const music = t.mock.fn(async () => ({
+        data: { data: [{ attributes: { name: 'Test track', durationInMillis: 1000 } }] }
+    }));
+    const library = createLibrary({ api: { music } }, 3600);
+    const tracks = await library.getLiveAppleMusicTracks('cached-playlist');
+    assert.equal(tracks[0].title, 'Test track');
+
+    t.mock.timers.setTime(3_600_000);
+
+    assert.equal(await library.getLiveAppleMusicTracks('cached-playlist'), tracks);
+    await assert.rejects(library.getLiveAppleMusicTracks('uncached-playlist'), DeveloperTokenExpiredError);
+    assert.equal(music.mock.calls.length, 1);
+});
+
+test('expiry between track pages stops pagination and does not cache partial results', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 0 });
+    const music = t.mock.fn(async () => {
+        t.mock.timers.setTime(3_600_000);
+        return {
+            data: {
+                data: [{ attributes: { name: 'First page track', durationInMillis: 1000 } }],
+                next: 'v1/me/library/playlists/playlist-1/tracks?offset=100'
+            }
+        };
+    });
+    const library = createLibrary({ api: { music } }, 3600);
+
+    await assert.rejects(library.getLiveAppleMusicTracks('playlist-1'), DeveloperTokenExpiredError);
+    await assert.rejects(library.getLiveAppleMusicTracks('playlist-1'), DeveloperTokenExpiredError);
+    assert.equal(music.mock.calls.length, 1);
+});
+
+test('retrying startup after token expiry explains that the app must be refreshed', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 0 });
+    const { connect } = createHarness(t, { failure: 'apple-playlists' });
+    await connect();
+    state.failure = undefined;
+    state.operations.length = 0;
+    t.mock.timers.setTime(state.expiresAt * 1000);
+
+    await connect();
+
+    assert.deepEqual(state.operations, ['firebase-user']);
+    assert.match(state.statuses.at(-1), /session has expired\. Refresh the app to reconnect/);
+    assert.equal(state.appShown, false);
 });

@@ -19,6 +19,16 @@ Run the startup regression tests using Node's experimental module mocking:
 node --experimental-test-module-mocks --test tests/initialization.test.js
 ```
 
+## Apple Music token expiry
+
+The app obtains a one-hour developer token from the Firebase function at startup.
+If the token expires while the page is open, the next Apple Music request shows:
+"Your Apple Music session has expired. Refresh the app to reconnect."
+This also applies to playlist comparisons and transfers that need uncached tracks.
+Already cached tracks remain usable; no automatic reload or background renewal occurs.
+Refresh the page and reconnect to obtain a new token. Expiry is checked before each
+request, including each page of a playlist's tracks.
+
 ## Local config
 
 This app intentionally does not keep the MusicKit developer token in tracked source.

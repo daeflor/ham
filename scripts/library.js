@@ -5,7 +5,7 @@ import {
 import { fetchLibraryPlaylists, fetchPlaylistTracks } from './musickit-api.js';
 import { Track } from './track.js';
 
-export function createLibrary(musicKit) {
+export function createLibrary(musicKit, developerTokenExpiresAt) {
     const playlistsById = new Map(); // A map of all current playlists by their Apple Music ID
     const liveAppleMusicTracksByPlaylistId = new Map();
     const storedAppleMusicTracksByPlaylistId = new Map();
@@ -14,7 +14,7 @@ export function createLibrary(musicKit) {
     async function loadPlaylists() {
         // Fetch the user's Apple Music playlists and store them in the playlistsById map with the
         // playlist name, Apple Music ID, and default transferred status
-        const appleMusicPlaylists = await fetchLibraryPlaylists(musicKit);
+        const appleMusicPlaylists = await fetchLibraryPlaylists(musicKit, developerTokenExpiresAt);
         for (const appleMusicPlaylist of appleMusicPlaylists) {
             playlistsById.set(appleMusicPlaylist?.id, {
                 id: appleMusicPlaylist?.id,
@@ -57,7 +57,7 @@ export function createLibrary(musicKit) {
             return liveAppleMusicTracksByPlaylistId.get(playlistId);
         }
 
-        const appleMusicTracks = await fetchPlaylistTracks(musicKit, playlistId);
+        const appleMusicTracks = await fetchPlaylistTracks(musicKit, playlistId, developerTokenExpiresAt);
         const tracks = appleMusicTracks.map((track, index) => Track.fromAppleMusic(track, index + 1));
         liveAppleMusicTracksByPlaylistId.set(playlistId, tracks);
 

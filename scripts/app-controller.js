@@ -7,6 +7,7 @@ import {
 } from './firebase-api.js';
 import { createLibrary } from './library.js';
 import { runInitializationStep } from './initialization.js';
+import { DeveloperTokenExpiredError } from './musickit-api.js';
 import { initializeNavigationGuard } from './navigation-guard.js';
 import { compareTracklists } from './tracklist-comparison.js';
 
@@ -29,6 +30,7 @@ const ABANDON_COLLAPSED_COMPARISON_MESSAGE = 'Abandon collapsed comparison rows?
  */
 export function createAppController({ shellView, playlistsView, selectedPlaylistView, comparisonView }) {
     let musicKitInstance;
+    let developerTokenExpiresAt;
     let library;
     let isInitializing = false;
     let selectedPlaylistId = null;
@@ -85,6 +87,7 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
                     });
                     return MusicKit.getInstance();
                 }, 'Check the Apple Music developer-token configuration, then retry.');
+                developerTokenExpiresAt = config.expiresAt;
             }
             const musicKit = musicKitInstance;
 
@@ -94,7 +97,7 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
                 }
             }, 'Check Apple Music account authorization and your subscription, then retry.');
 
-            library = createLibrary(musicKit);
+            library = createLibrary(musicKit, developerTokenExpiresAt);
             await runInitStep(
                 'Loading your Apple Music playlists',
                 library.loadPlaylists,
@@ -192,7 +195,10 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
             selectedPlaylistView.renderTracks(tracks);
         } catch (error) {
             console.error('Failed to load tracks', error);
-            selectedPlaylistView.showTracksError('Failed to load tracks for this playlist.');
+            const message = error instanceof DeveloperTokenExpiredError
+                ? error.message
+                : 'Failed to load tracks for this playlist.';
+            selectedPlaylistView.showTracksError(message);
         }
     }
 
@@ -238,7 +244,10 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
                 };
             } catch (error) {
                 console.error('Failed to compare tracklists', error);
-                comparisonView.showError('Failed to compare the Apple Music and YouTube Music tracklists.');
+                const message = error instanceof DeveloperTokenExpiredError
+                    ? error.message
+                    : 'Failed to compare the Apple Music and YouTube Music tracklists.';
+                comparisonView.showError(message);
                 return;
             }
         }
