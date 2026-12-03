@@ -11,7 +11,7 @@ Local Apple Music playlist browser.
 3. Sign into Firebase with the permitted Google account, then authorize Apple Music.
 
 The browser requests a developer token from the deployed
-`getAppleMusicDeveloperToken` callable function in `europe-west6`.
+`getAppleMusicDeveloperToken` callable Firebase function in `europe-west6`.
 No local Apple private key, environment file, or token-generation command is needed.
 
 ## Developer token service
