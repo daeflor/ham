@@ -150,7 +150,10 @@ test('initialization errors preserve non-Error causes and explain access-denied 
         { status: 403 },
         { statusCode: '403' },
         { code: 'permission-denied' },
-        { code: 'functions/permission-denied', message: 'This account is not permitted to use this app.' }
+        {
+            code: 'functions/permission-denied',
+            message: 'Signed-in user test@example.invalid (Firebase UID: test-user) is not allowed to request an Apple Music developer token.'
+        }
     ]) {
         await assert.rejects(
             runInitializationStep('Fetching a developer token', () => { throw cause; }, () => { }, 'Check the account allowlist.'),
@@ -160,6 +163,9 @@ test('initialization errors preserve non-Error causes and explain access-denied 
                 assert.equal(error.step, 'Fetching a developer token');
                 assert.match(error.message, /Access was denied/);
                 assert.match(error.message, /Check the account allowlist/);
+                if (cause.message) {
+                    assert.ok(error.message.includes(cause.message));
+                }
                 return true;
             }
         );
@@ -185,7 +191,7 @@ test('initialization errors retain other messages and codes with an explicit fal
 
 for (const [operation, label, guidance] of [
     ['firebase-user', 'Signing into Google Firebase', /permission to use the service/],
-    ['developer-token', 'Fetching an Apple Music developer token', /Google account is permitted to use this app/],
+    ['developer-token', 'Fetching an Apple Music developer token', /Google account is permitted to request an Apple Music developer token/],
     ['configure', 'Configuring MusicKit', /developer-token configuration/],
     ['authorize', 'Authorizing your Apple Music account', /authorization and your subscription/],
     ['apple-playlists', 'Loading your Apple Music playlists', /permission to read your Apple Music playlists/],

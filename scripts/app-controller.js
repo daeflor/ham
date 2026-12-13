@@ -78,7 +78,7 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
                 const config = await runInitStep(
                     'Fetching an Apple Music developer token',
                     loadMusicKitConfig,
-                    'Check that your Google account is permitted to use this app, then retry.'
+                    'Check that your Google account is permitted to request an Apple Music developer token, then retry.'
                 );
                 musicKitInstance = await runInitStep('Configuring MusicKit', async () => {
                     await MusicKit.configure({

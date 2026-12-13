@@ -22,9 +22,13 @@ export const getAppleMusicDeveloperToken = onCall(
         }
 
         if (request.auth.uid !== allowedUid.value()) {
+            const email = request.auth.token.email;
+            const user = typeof email === 'string' && email.trim()
+                ? `${email} (Firebase UID: ${request.auth.uid})`
+                : `Firebase UID: ${request.auth.uid}`;
             throw new HttpsError(
                 'permission-denied',
-                'This account is not permitted to use this app.'
+                `Signed-in user ${user} is not allowed to request an Apple Music developer token.`
             );
         }
 
