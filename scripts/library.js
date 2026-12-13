@@ -96,7 +96,7 @@ export function createLibrary(musicKit, developerTokenExpiresAt) {
     }
 
     function createStoredAppleMusicTracks(tracklistData) {
-        if (!tracklistData || tracklistData['apple-music-tracks'] === undefined) {
+        if (tracklistData?.['apple-music-tracks'] === undefined) {
             return null;
         }
 
@@ -110,7 +110,7 @@ export function createLibrary(musicKit, developerTokenExpiresAt) {
     }
 
     function createStoredYoutubeMusicTracks(tracklistData) {
-        if (!tracklistData || tracklistData['tracks'] === undefined) {
+        if (tracklistData?.tracks === undefined) {
             return null;
         }
 

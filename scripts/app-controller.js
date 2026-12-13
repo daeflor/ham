@@ -125,9 +125,7 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
             if (
                 error instanceof InitializationError &&
                 error.step === DEVELOPER_TOKEN_STEP &&
-                typeof error.cause === 'object' && error.cause !== null &&
-                'code' in error.cause &&
-                error.cause.code === 'functions/permission-denied'
+                error.cause?.code === 'functions/permission-denied'
             ) {
                 const account = firebaseSession.email ? `Google account ${firebaseSession.email}` : 'This Google account';
                 const explanation = `${account} is not permitted to access this app.`;

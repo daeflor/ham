@@ -3,18 +3,10 @@
  * @param {string} accessDeniedHint
  */
 function describeError(error, accessDeniedHint) {
-    const message = typeof error === 'object' && error !== null && 'message' in error
-        ? error.message
-        : error;
-    const code = typeof error === 'object' && error !== null && 'code' in error
-        ? error.code
-        : undefined;
-    const status = typeof error === 'object' && error !== null && 'status' in error
-        ? error.status
-        : undefined;
-    const statusCode = typeof error === 'object' && error !== null && 'statusCode' in error
-        ? error.statusCode
-        : undefined;
+    const message = error?.message ?? error;
+    const code = error?.code;
+    const status = error?.status;
+    const statusCode = error?.statusCode;
     const identifiers = [code, status, statusCode, message];
     const deniedCode = identifiers.find(value =>
         value === 403 || value === '403' ||
