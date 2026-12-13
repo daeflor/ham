@@ -6,12 +6,13 @@ import {
     signOutFromFirebase
 } from './firebase-api.js';
 import { createLibrary } from './library.js';
-import { runInitializationStep } from './initialization.js';
+import { InitializationError, runInitializationStep } from './initialization.js';
 import { DeveloperTokenExpiredError } from './musickit-api.js';
 import { initializeNavigationGuard } from './navigation-guard.js';
 import { compareTracklists } from './tracklist-comparison.js';
 
 const ABANDON_COLLAPSED_COMPARISON_MESSAGE = 'Abandon collapsed comparison rows?';
+const DEVELOPER_TOKEN_STEP = 'Fetching an Apple Music developer token';
 
 /**
  * @typedef {ReturnType<typeof import('./shell-view.js').createShellView>} ShellView
@@ -39,7 +40,8 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
 
     const firebaseSession = {
         userId: '',
-        userName: ''
+        userName: '',
+        email: ''
     };
 
     async function loadMusicKitConfig() {
@@ -76,7 +78,7 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
 
             if (!musicKitInstance) {
                 const config = await runInitStep(
-                    'Fetching an Apple Music developer token',
+                    DEVELOPER_TOKEN_STEP,
                     loadMusicKitConfig,
                     'Check that your Google account is permitted to request an Apple Music developer token, then retry.'
                 );
@@ -119,7 +121,28 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
             shellView.showAppShell();
         } catch (error) {
             console.error('App initialization failed', error);
-            const message = error instanceof Error ? error.message : 'Unable to initialize the app. Please try again.';
+            let message = error instanceof Error ? error.message : 'Unable to initialize the app. Please try again.';
+            if (
+                error instanceof InitializationError &&
+                error.step === DEVELOPER_TOKEN_STEP &&
+                typeof error.cause === 'object' && error.cause !== null &&
+                'code' in error.cause &&
+                error.cause.code === 'functions/permission-denied'
+            ) {
+                const account = firebaseSession.email ? `Google account ${firebaseSession.email}` : 'This Google account';
+                const explanation = `${account} is not permitted to access this app.`;
+                try {
+                    await signOutFromFirebase();
+                    firebaseSession.userId = '';
+                    firebaseSession.userName = '';
+                    firebaseSession.email = '';
+                    message = `${explanation} You have been signed out. Sign in with a different Google account.`;
+                } catch (signOutError) {
+                    console.error('Failed to sign out of Firebase after access was denied', signOutError);
+                    const detail = signOutError instanceof Error ? signOutError.message : 'Unable to sign out of Google Firebase.';
+                    message = `${explanation} Automatic sign-out failed: ${detail} Please try signing in again.`;
+                }
+            }
             shellView.setLandingStatus(message);
         } finally {
             isInitializing = false;
@@ -132,6 +155,7 @@ export function createAppController({ shellView, playlistsView, selectedPlaylist
         const user = cachedUser ?? (await signInToFirebase()).user;
         firebaseSession.userId = user?.uid ?? '';
         firebaseSession.userName = user?.email?.split('@')[0] ?? '';
+        firebaseSession.email = user?.email ?? '';
         shellView.renderFirebaseSignedIn(firebaseSession.userName);
     }
 

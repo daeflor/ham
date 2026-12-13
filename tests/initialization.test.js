@@ -16,14 +16,28 @@ function perform(operation, result) {
 mock.module('../scripts/firebase-api.js', {
     namedExports: {
         getCurrentFirebaseUser: async () => perform('firebase-user', state.cachedUser ? state.user : null),
-        signInToFirebase: async () => perform('firebase-sign-in', { user: state.user }),
+        signInToFirebase: async () => {
+            const result = perform('firebase-sign-in', { user: state.user });
+            state.cachedUser = true;
+            return result;
+        },
         fetchAppleMusicDeveloperToken: async () => perform('developer-token', {
             developerToken: 'test-token',
             expiresAt: state.expiresAt
         }),
         retrieveTracklistDataFromFirestore: async () => perform('firestore-tracklist', null),
-        observeFirebaseAuthState: () => perform('observe', () => { }),
-        signOutFromFirebase: async () => { },
+        observeFirebaseAuthState: onChange => {
+            state.authChange = onChange;
+            return perform('observe', () => { });
+        },
+        signOutFromFirebase: async () => {
+            perform('firebase-sign-out');
+            if (state.signOutError) {
+                throw state.signOutError;
+            }
+            state.cachedUser = false;
+            state.authChange?.(null);
+        },
         updateTracklistDataInFirestore: async () => perform('firestore-update')
     }
 });
@@ -67,6 +81,8 @@ function createHarness(t, { failure, error = new Error('403'), cachedUser = true
         }
     };
     const previousMusicKit = globalThis.MusicKit;
+    const previousWindow = globalThis.window;
+    globalThis.window = { location: { reload: () => state.operations.push('reload') } };
     globalThis.MusicKit = {
         configure: async () => perform('configure'),
         getInstance: () => musicKit
@@ -77,10 +93,16 @@ function createHarness(t, { failure, error = new Error('403'), cachedUser = true
         } else {
             globalThis.MusicKit = previousMusicKit;
         }
+        if (previousWindow === undefined) {
+            delete globalThis.window;
+        } else {
+            globalThis.window = previousWindow;
+        }
     });
     const errorLog = t.mock.method(console, 'error', () => { });
     t.mock.method(console, 'info', () => { });
     let connect;
+    let signOut;
     let selectPlaylist;
     let requestAppleTracks;
     let requestComparison;
@@ -89,11 +111,11 @@ function createHarness(t, { failure, error = new Error('403'), cachedUser = true
     const controller = createAppController({
         shellView: {
             onConnect(handler) { connect = handler; },
-            onFirebaseSignOut() { },
+            onFirebaseSignOut(handler) { signOut = handler; },
             setLandingStatus(message) { state.statuses.push(message); },
             setStatus(message) { state.statuses.push(message); },
             setLandingLoadingState(loading) { state.loading.push(loading); },
-            renderFirebaseSignedIn() { },
+            renderFirebaseSignedIn(username) { state.signedIn = username; },
             showAppShell() { state.appShown = true; },
             hideLandingShell() { state.landingHidden = true; }
         },
@@ -129,8 +151,111 @@ function createHarness(t, { failure, error = new Error('403'), cachedUser = true
         }
     });
     controller.start();
-    return { connect, errorLog, selectPlaylist: playlist => selectPlaylist(playlist), requestAppleTracks, requestComparison, transfer };
+    return { connect, signOut, errorLog, selectPlaylist: playlist => selectPlaylist(playlist), requestAppleTracks, requestComparison, transfer };
 }
+
+for (const cachedUser of [true, false]) {
+    test(`developer-token denial signs out a ${cachedUser ? 'cached' : 'new'} account and explains the rejection`, async t => {
+        const cause = { code: 'functions/permission-denied', message: 'Account is not permitted.' };
+        const { connect, errorLog } = createHarness(t, {
+            failure: 'developer-token', error: cause, cachedUser
+        });
+        await connect();
+
+        assert.deepEqual(state.operations, [
+            'firebase-user', ...(!cachedUser ? ['firebase-sign-in'] : []),
+            'developer-token', 'firebase-sign-out'
+        ]);
+        assert.equal(state.cachedUser, false);
+        assert.equal(state.appShown, false);
+        assert.equal(state.landingHidden, false);
+        assert.deepEqual(state.loading, [true, false]);
+        assert.match(state.statuses.at(-1), /Google account test@example\.invalid is not permitted/);
+        assert.match(state.statuses.at(-1), /You have been signed out\. Sign in with a different Google account/);
+        assert.equal(errorLog.mock.calls[0].arguments[1].cause, cause);
+    });
+}
+
+test('signing in after rejection uses a fresh account and successfully loads the app', async t => {
+    const { connect } = createHarness(t, {
+        failure: 'developer-token', error: { code: 'functions/permission-denied' }
+    });
+    await connect();
+    state.failure = undefined;
+    state.user = { uid: 'allowed-user', email: 'allowed@example.invalid' };
+    state.operations.length = 0;
+
+    await connect();
+
+    assert.deepEqual(state.operations, [
+        'firebase-user', 'firebase-sign-in', 'developer-token', 'configure', 'authorize',
+        'apple-playlists', 'firestore-tracklist', 'render', 'counts', 'observe'
+    ]);
+    assert.equal(state.signedIn, 'allowed');
+    assert.equal(state.statuses.at(-1), '');
+    assert.equal(state.appShown, true);
+});
+
+test('failed automatic sign-out reports the error and retries without claiming success', async t => {
+    const { connect, errorLog } = createHarness(t, {
+        failure: 'developer-token', error: { code: 'functions/permission-denied' }
+    });
+    state.signOutError = new Error('Sign-out failed.');
+
+    await connect();
+
+    assert.equal(state.cachedUser, true);
+    assert.match(state.statuses.at(-1), /test@example\.invalid is not permitted/);
+    assert.match(state.statuses.at(-1), /Automatic sign-out failed: Sign-out failed/);
+    assert.doesNotMatch(state.statuses.at(-1), /You have been signed out/);
+    assert.equal(state.loading.at(-1), false);
+    assert.equal(errorLog.mock.calls.at(-1).arguments[1], state.signOutError);
+
+    state.signOutError = undefined;
+    state.operations.length = 0;
+    await connect();
+    assert.deepEqual(state.operations, ['firebase-user', 'developer-token', 'firebase-sign-out']);
+    assert.equal(state.cachedUser, false);
+    assert.match(state.statuses.at(-1), /You have been signed out/);
+});
+
+for (const [operation, code] of [
+    ['developer-token', 'functions/unavailable'],
+    ['authorize', 'functions/permission-denied'],
+    ['firestore-tracklist', 'permission-denied']
+]) {
+    test(`${operation} failure (${code}) preserves the Firebase session`, async t => {
+        const { connect } = createHarness(t, { failure: operation, error: { code, message: 'Service failed.' } });
+        await connect();
+
+        assert.equal(state.cachedUser, true);
+        assert.ok(!state.operations.includes('firebase-sign-out'));
+        assert.match(state.statuses.at(-1), /Initialization failed while/);
+        assert.equal(state.loading.at(-1), false);
+    });
+}
+
+test('rejection without an email still explains the account denial and signs out', async t => {
+    const { connect } = createHarness(t, {
+        failure: 'developer-token', error: { code: 'functions/permission-denied' }
+    });
+    state.user = { uid: 'test-user' };
+    await connect();
+
+    assert.equal(state.cachedUser, false);
+    assert.match(state.statuses.at(-1), /This Google account is not permitted/);
+    assert.doesNotMatch(state.statuses.at(-1), /undefined|null/);
+});
+
+test('sign-out after successful startup reloads through the auth observer', async t => {
+    const { connect, signOut } = createHarness(t);
+    await connect();
+    state.operations.length = 0;
+
+    await signOut();
+
+    assert.deepEqual(state.operations, ['firebase-sign-out', 'reload']);
+});
 
 test('initialization steps report progress and return the awaited result', async () => {
     const statuses = [];

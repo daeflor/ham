@@ -36,6 +36,7 @@ export async function fetchAppleMusicDeveloperToken() {
 
 export async function signInToFirebase() {
     const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
     provider.addScope('https://www.googleapis.com/auth/appstate');
     const result = await signInWithPopup(auth, provider);
 

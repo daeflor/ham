@@ -59,13 +59,7 @@ The predeploy hook automatically rebuilds `dist/`. There is no need to run
 `firebase init hosting` or redeploy Functions. Hosting provides HTTPS on the site
 URLs shown after deployment, normally `https://PROJECT_ID.web.app` and
 `https://PROJECT_ID.firebaseapp.com`. Browser assets revalidate their cache on load
-so frontend changes are not held by a long-lived asset cache.
-
-Open the HTTPS site and verify Firebase sign-in, Apple Music authorization,
-playlist loading, comparisons, and Firestore writes using your permitted account.
-Verify a different Firebase account cannot obtain an Apple Music developer token
-or access your Firestore data. The landing page itself is public; access checks
-protect the backend resources rather than hiding the site.
+so frontend changes are not held by a long-lived asset cache. The landing page itself is public; access checks protect the backend resources rather than hiding the site.
 
 For a temporary preview instead of publishing live, use
 `firebase hosting:channel:deploy first-hosting --expires 1d`. Preview sites still
@@ -102,6 +96,12 @@ If startup fails, the status shows the failed step and available error details.
 Access-denied errors include guidance for the service involved.
 The browser console logs an `InitializationError` with its `step` and original
 `cause` for diagnosis. The connect button becomes available again for retrying.
+
+If the developer-token service rejects a Google account with
+`functions/permission-denied`, the app automatically signs out of Firebase.
+The landing page explains the rejection, shows the rejected email address, and
+keeps the sign-in button available without reloading. Sign in again to choose a
+permitted Google account. Other startup failures do not sign you out. If automatic sign-out fails, the landing status reports that failure instead of claiming the session was cleared.
 
 Run the startup regression tests using Node's experimental module mocking:
 
