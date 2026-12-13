@@ -88,7 +88,7 @@ firebase deploy --only functions:getAppleMusicDeveloperToken
 ```
 
 Select the same Firebase project used by the browser configuration. The CLI prompts
-for missing configuration parameters during deployment. Keep private-key material
+for missing configuration parameters during deployment and saves them in `functions/.env.<project-id>`. Keep private-key material
 in Secret Manager, not in source control. Existing deployed functions do not need
 to be redeployed just to run the frontend locally.
 

@@ -1,11 +1,8 @@
 # Dependencies
 node_modules/
 
-# Environment files
-.env
-.env.*
-config/config.local.json
-config/firebase-config.js
+# Local configuration
+/config/
 
 # Firebase generated files
 /dist/
