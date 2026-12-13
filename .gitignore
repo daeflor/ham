@@ -8,6 +8,7 @@ config/config.local.json
 config/firebase-config.js
 
 # Firebase generated files
+/dist/
 .firebase/
 firebase-debug.log
 firebase-debug.*.log

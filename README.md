@@ -1,6 +1,6 @@
 # ham
 
-Local Apple Music playlist browser.
+Personal Apple Music playlist browser.
 
 ## Running locally
 
@@ -13,6 +13,64 @@ Local Apple Music playlist browser.
 The browser requests a developer token from the deployed
 `getAppleMusicDeveloperToken` callable Firebase function in `europe-west6`.
 No local Apple private key, environment file, or token-generation command is needed.
+
+## Firebase Hosting
+
+Hosting deploys only the generated `dist/` directory, never the repository root.
+`build-hosting.js` copies an explicit list of required HTML, JavaScript, CSS, and
+`config/firebase-config.js` files. Add new browser assets to that list when needed.
+Backend code, local tokens, environment files, tests, AI skills, and dummy data are
+not included. Each build removes the previous output so stale files are not deployed.
+Generated output is ignored by git.
+
+The Firebase web configuration is intentionally included in the browser files.
+Its standard Firebase identifiers and API key are public configuration, not signing
+credentials. The source configuration remains local and ignored by git.
+
+### Test the Hosting build locally
+
+With the Firebase CLI installed, run:
+
+```sh
+npm run build:hosting
+firebase emulators:start --only hosting
+```
+
+Open the local URL printed by the emulator (normally `http://localhost:5000`).
+This serves the Hosting build while Authentication, Firestore, and the callable
+function still use the existing live Firebase project. If you use `127.0.0.1`
+instead of `localhost`, that hostname may need its own authorized-domain entry.
+
+### Publish
+
+1. Confirm that `.firebaserc` selects the same Firebase project as the local
+   browser configuration. Sign into the CLI with `firebase login` if needed.
+2. In Firebase Authentication settings, check that the Hosting hostname is listed
+   under Authorized domains. Add the exact hostname if it is missing.
+3. Confirm that Firestore Security Rules restrict access to your intended user.
+   The token function's UID allowlist protects token issuance, not Firestore access.
+4. Deploy Hosting only:
+
+   ```sh
+   firebase deploy --only hosting
+   ```
+
+The predeploy hook automatically rebuilds `dist/`. There is no need to run
+`firebase init hosting` or redeploy Functions. Hosting provides HTTPS on the site
+URLs shown after deployment, normally `https://PROJECT_ID.web.app` and
+`https://PROJECT_ID.firebaseapp.com`. Browser assets revalidate their cache on load
+so frontend changes are not held by a long-lived asset cache.
+
+Open the HTTPS site and verify Firebase sign-in, Apple Music authorization,
+playlist loading, comparisons, and Firestore writes using your permitted account.
+Verify a different Firebase account cannot obtain an Apple Music developer token
+or access your Firestore data. The landing page itself is public; access checks
+protect the backend resources rather than hiding the site.
+
+For a temporary preview instead of publishing live, use
+`firebase hosting:channel:deploy first-hosting --expires 1d`. Preview sites still
+use the live backend; check their hostname in Authentication's authorized domains
+before testing sign-in.
 
 ## Developer token service
 

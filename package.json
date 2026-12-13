@@ -4,6 +4,7 @@
   "version": "0.0.1",
   "description": "A basic app to list Apple Music library info",
   "scripts": {
+    "build:hosting": "node build-hosting.js",
     "start": "npx http-server -p 443 -c-1"
   }
 }
