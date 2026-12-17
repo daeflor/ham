@@ -501,7 +501,6 @@ export function createComparisonView(elements) {
         showLoading,
         showError,
         renderComparison,
-        showStatus,
         getComparisonOptions,
         hasCollapsedRows,
         onComparisonOptionsChanged,
